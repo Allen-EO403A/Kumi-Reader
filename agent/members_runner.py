@@ -21,7 +21,6 @@
 """
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 
@@ -49,16 +48,7 @@ def save_debug_image(data_dir: Path, image: np.ndarray | None) -> None:
     log.info(f"停止時的畫面已存到 {path}")
 
 
-def parse_expected(argv: CustomAction.RunArg) -> int | None:
-    """MFAAvalonia 任務選項「家族成員數」：空白表示用畫面上的數字。"""
-    try:
-        value = str(json.loads(argv.custom_action_param or "{}").get("expectedCount", "")).strip()
-    except (ValueError, AttributeError):
-        return None
-    return int(value) if value.isdigit() and int(value) > 0 else None
-
-
-def read_members(device: Device, data_dir: Path, expected: int | None, resume: bool, discard: bool = False) -> bool:
+def read_members(device: Device, data_dir: Path, resume: bool, discard: bool = False) -> bool:
     """resume=False：重新讀取（本機有還沒上傳的結果時停下，除非 discard）。
     resume=True：補讀，接續本機進度，從最上面滑到底只讀還沒讀過的列。"""
     progress = store.load_members(data_dir)
@@ -96,7 +86,6 @@ def read_members(device: Device, data_dir: Path, expected: int | None, resume: b
         done_keys={tuple(k) for k in progress["doneKeys"]},
         known=progress["members"],
         on_progress=on_progress,
-        expected_override=expected,
     )
     result = reader.run()
     if result.stopped:
@@ -149,11 +138,11 @@ class ReadMembersAction(CustomAction):
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         data_dir = project_root() / "data"
-        return read_members(MaaDevice(context), data_dir, parse_expected(argv), resume=False, discard=self.discard)
+        return read_members(MaaDevice(context), data_dir, resume=False, discard=self.discard)
 
 
 class ReadMissingMembersAction(CustomAction):
     """補讀缺少的成員：接續本機進度，從最上面滑到底，只讀還沒讀過的列。"""
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
-        return read_members(MaaDevice(context), project_root() / "data", parse_expected(argv), resume=True)
+        return read_members(MaaDevice(context), project_root() / "data", resume=True)

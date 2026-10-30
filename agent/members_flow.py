@@ -126,7 +126,6 @@ class MembersReader:
         done_keys: set[tuple[str, str]] | None = None,
         known: dict[str, dict] | None = None,
         on_progress=None,
-        expected_override: int | None = None,
         extra_passes: int = 2,
     ):
         self.d = device
@@ -137,7 +136,6 @@ class MembersReader:
         self.on_progress = on_progress or (lambda result, done: None)
         self.last_image: np.ndarray | None = None  # 停止時的畫面（除錯用）
         self.last_uid: str | None = None  # 上一位讀到的 UID（判斷個人視窗是否已換成下一個人）
-        self.expected_override = expected_override  # 管理員自行輸入的成員數
         self.extra_passes = extra_passes  # 到底仍少人時，回到最上面再找的次數
 
     # -- 畫面確認 --
@@ -179,11 +177,14 @@ class MembersReader:
 
     def _run(self, result: MembersResult) -> MembersResult:
         image = self.d.screencap()
-        count = parse_member_count(self.d.ocr(image, MEMBER_COUNT_ROI))
-        if count is None:
+        if parse_member_count(self.d.ocr(image, MEMBER_COUNT_ROI)) is None:
             result.stop_reason = "目前不在家族面板的「成員」分頁。請打開「成員」分頁後再執行。"
             return result
-        result.expected = self._expected(count[0])
+        result.expected = self._member_count()
+        if result.expected is None:
+            result.stop_reason = "讀不出畫面上的「成員：N/100」人數，已停止。請確認家族面板沒有被遮住後再執行。"
+            return result
+        log.info(f"畫面上的家族成員數：{result.expected} 人。")
         image = self._scroll_to_top(image)
 
         done_rows: set[tuple] = set(self.done_keys)
@@ -217,7 +218,11 @@ class MembersReader:
             before = image
             image = self._drag(DRAG_FROM, DRAG_TO)
             if not region_changed(before, image, LIST_REGION):
-                # 已到底：人數相符才算讀完，否則提示缺幾人
+                # 已到底：再讀一次人數（讀取途中可能有人加入或離開），人數相符才算讀完，否則提示缺幾人
+                latest = self._member_count()
+                if latest is not None and latest != result.expected:
+                    log.warn(f"家族成員數在讀取途中由 {result.expected} 人變成 {latest} 人，改以 {latest} 人核對。")
+                    result.expected = latest
                 missing = (result.expected or 0) - len(result.members)
                 result.complete = missing <= 0
                 if not result.complete and passes_left > 0:
@@ -245,13 +250,18 @@ class MembersReader:
         result.stop_reason = "讀取頁數超過上限，已停止。"
         return result
 
-    def _expected(self, on_screen: int) -> int:
-        """應讀人數：有輸入就用輸入值（與畫面上的數字不同時提醒），否則用畫面上的「成員：N/100」。"""
-        if self.expected_override is None:
-            return on_screen
-        if self.expected_override != on_screen:
-            log.warn(f"輸入的成員數 {self.expected_override} 與畫面上的 {on_screen} 不同，以輸入的數字核對。")
-        return self.expected_override
+    def _member_count(self) -> int | None:
+        """應讀人數：畫面上的「成員：N/100」。連續兩張截圖讀到相同、且合理（1～上限）的數字才採用。"""
+        previous = None
+        for _ in range(self.retries + 2):
+            image = self.d.screencap()
+            count = parse_member_count(self.d.ocr(image, MEMBER_COUNT_ROI))
+            value = count[0] if count and 0 < count[0] <= count[1] else None
+            if value is not None and value == previous:
+                return value
+            previous = value
+            self.d.sleep(0.3)
+        return None
 
     def _scroll_to_top(self, image: np.ndarray) -> np.ndarray:
         """名單可能停在中間或底部：一直往上拖到畫面不再改變。"""

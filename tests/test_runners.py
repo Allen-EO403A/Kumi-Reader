@@ -48,7 +48,7 @@ def make_root(tmp_path):
 
 def test_reading_members_only_saves_locally(tmp_path):
     data = tmp_path / "data"
-    assert read_members(FakeGame([Page(TOPS, make_rows(6))], expected=6), data, None, resume=False)
+    assert read_members(FakeGame([Page(TOPS, make_rows(6))], expected=6), data, resume=False)
     saved = store.load_members(data)
     assert saved["complete"] and saved["pending"]
     assert len(saved["members"]) == 6
@@ -57,25 +57,25 @@ def test_reading_members_only_saves_locally(tmp_path):
 def test_new_read_stops_when_local_result_not_uploaded(tmp_path, capsys):
     data = tmp_path / "data"
     rows = make_rows(6)
-    read_members(FakeGame([Page(TOPS, rows)], expected=8), data, None, resume=False)
+    read_members(FakeGame([Page(TOPS, rows)], expected=8), data, resume=False)
     game = FakeGame([Page(TOPS, rows)], expected=8)
-    assert not read_members(game, data, None, resume=False)
+    assert not read_members(game, data, resume=False)
     assert game.clicks == []
     assert "沒有上傳" in capsys.readouterr().out
     # 選「捨棄本機結果重新讀取」時重新開始
-    assert read_members(FakeGame([Page(TOPS, rows)], expected=6), data, None, resume=False, discard=True)
+    assert read_members(FakeGame([Page(TOPS, rows)], expected=6), data, resume=False, discard=True)
     assert store.load_members(data)["complete"]
 
 
 def test_missing_members_need_local_progress(tmp_path, capsys):
-    assert not read_members(FakeGame([Page(TOPS, make_rows(6))], expected=6), tmp_path, None, resume=True)
+    assert not read_members(FakeGame([Page(TOPS, make_rows(6))], expected=6), tmp_path, resume=True)
     assert "請先執行「讀取家族成員」" in capsys.readouterr().out
 
 
 @responses.activate
 def test_upload_sends_members_and_clears_when_complete(tmp_path, capsys):
     root = make_root(tmp_path)
-    read_members(FakeGame([Page(TOPS, make_rows(6))], expected=6), root / "data", None, resume=False)
+    read_members(FakeGame([Page(TOPS, make_rows(6))], expected=6), root / "data", resume=False)
     responses.get(f"{URL}/api/reader/whoami", json=WHOAMI)
     upload = responses.post(f"{URL}/api/reader/member-batches", json=MEMBER_RES)
     assert upload_all(root)
@@ -87,7 +87,7 @@ def test_upload_sends_members_and_clears_when_complete(tmp_path, capsys):
 @responses.activate
 def test_incomplete_upload_keeps_progress_for_missing_members(tmp_path):
     root = make_root(tmp_path)
-    read_members(FakeGame([Page(TOPS, make_rows(6))], expected=8), root / "data", None, resume=False)
+    read_members(FakeGame([Page(TOPS, make_rows(6))], expected=8), root / "data", resume=False)
     responses.get(f"{URL}/api/reader/whoami", json=WHOAMI)
     upload = responses.post(f"{URL}/api/reader/member-batches", json={**MEMBER_RES, "status": "incomplete", "expectedCount": 8})
     assert upload_all(root)
@@ -101,7 +101,7 @@ def test_incomplete_upload_keeps_progress_for_missing_members(tmp_path):
 @responses.activate
 def test_failed_upload_keeps_local_result(tmp_path):
     root = make_root(tmp_path)
-    read_members(FakeGame([Page(TOPS, make_rows(6))], expected=6), root / "data", None, resume=False)
+    read_members(FakeGame([Page(TOPS, make_rows(6))], expected=6), root / "data", resume=False)
     responses.get(f"{URL}/api/reader/whoami", json=WHOAMI)
     responses.post(f"{URL}/api/reader/member-batches", status=503, json={"code": "X", "message": "暫時無法使用"})
     assert not upload_all(root)
@@ -156,13 +156,13 @@ def test_stop_keeps_members_read_so_far(tmp_path, capsys):
     data = tmp_path / "data"
     rows = make_rows(6)
     game = StoppingGame([Page(TOPS, rows)], expected=6, stop_after=7)  # 讀完 2 人後停止
-    assert not read_members(game, data, None, resume=False)
+    assert not read_members(game, data, resume=False)
     assert len(game.clicks) == 7
     saved = store.load_members(data)
     assert len(saved["members"]) == 2 and saved["pending"] and not saved["complete"]
     assert "已依要求停止" in capsys.readouterr().out
     # 補讀接著讀剩下的人
-    assert read_members(FakeGame([Page(TOPS, rows)], expected=6), data, None, resume=True)
+    assert read_members(FakeGame([Page(TOPS, rows)], expected=6), data, resume=True)
     assert store.load_members(data)["complete"]
 
 

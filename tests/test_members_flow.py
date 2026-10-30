@@ -198,12 +198,40 @@ def test_failed_row_is_retried_when_resuming():
     assert rows[2].uid in result.members
 
 
-def test_expected_count_entered_by_admin_wins():
-    rows = make_rows(6)
-    game = FakeGame([Page(TOPS, rows)], expected=6)  # 畫面上是 6
-    result = F.MembersReader(game, expected_override=7).run()
-    assert result.expected == 7
-    assert not result.complete and "少 1 人" in result.stop_reason
+def test_member_count_read_from_screen():
+    game = FakeGame([Page(TOPS, make_rows(6))], expected=6)
+    result = F.MembersReader(game).run()
+    assert result.expected == 6 and result.complete
+
+
+class CountChangingGame(FakeGame):
+    """讀取途中有人離開家族：畫面上的人數由 8 變成 6。"""
+
+    def drag(self, x, y1, y2):
+        self.expected = 6
+        return super().drag(x, y1, y2)
+
+
+def test_member_count_rechecked_at_bottom():
+    game = CountChangingGame([Page(TOPS, make_rows(6))], expected=8)
+    result = F.MembersReader(game).run()
+    assert result.expected == 6 and result.complete
+
+
+class FlickeringCountGame(FakeGame):
+    """人數讀值不穩：前兩次讀到不同的數字。"""
+
+    def ocr(self, image, roi):
+        if tuple(roi) == F.MEMBER_COUNT_ROI and getattr(self, "flicker", 0) < 2:
+            self.flicker = getattr(self, "flicker", 0) + 1
+            return f"成員：{self.expected + self.flicker}/100"
+        return super().ocr(image, roi)
+
+
+def test_member_count_needs_two_matching_reads():
+    game = FlickeringCountGame([Page(TOPS, make_rows(6))], expected=6)
+    result = F.MembersReader(game).run()
+    assert result.expected == 6 and result.complete
 
 
 class ReorderingGame(FakeGame):

@@ -2,7 +2,7 @@
     "interface_version": 2,
     "name": "Kumi 讀取程式",
     "description": "讀取「忍者必須死」的家族成員與深淵排行，上傳到 Kumi（SS+ 管理系統）。",
-    "version": "0.4.1",
+    "version": "0.4.2",
     "welcome": "使用說明.md",
     "controller": [
         {
@@ -39,17 +39,13 @@
             "name": "讀取家族成員",
             "entry": "ReadMembers",
             "option": [
-                "ExpectedCount",
                 "DiscardLocal"
             ],
-            "description": "打開家族面板的「成員」分頁後執行。程式會先滑到名單最上面，逐一讀取每位成員，讀到底時核對人數。結果存在本機，要再執行「上傳讀取結果」。"
+            "description": "打開家族面板的「成員」分頁後執行。程式會先滑到名單最上面，逐一讀取每位成員，讀到底時以畫面上的「成員：N/100」核對人數，不用輸入。結果存在本機，要再執行「上傳讀取結果」。"
         },
         {
             "name": "補讀缺少的成員",
             "entry": "ReadMissingMembers",
-            "option": [
-                "ExpectedCount"
-            ],
             "description": "人數對不上時使用：打開「成員」分頁後執行（停在哪一頁都可以）。程式會從最上面一路滑到底，只讀還沒讀過的成員。"
         },
         {
@@ -64,32 +60,6 @@
         }
     ],
     "option": {
-        "ExpectedCount": {
-            "type": "input",
-            "label": "家族成員數（選填）",
-            "description": "留空時讀取畫面上的「成員：N/100」。有填寫時以這個數字核對，與畫面上的數字不同會提醒。",
-            "inputs": [
-                {
-                    "name": "ExpectedCount",
-                    "label": "成員數",
-                    "default": "",
-                    "pipeline_type": "string",
-                    "verify": "^\\d*$"
-                }
-            ],
-            "pipeline_override": {
-                "ReadMembers": {
-                    "custom_action_param": {
-                        "expectedCount": "{ExpectedCount}"
-                    }
-                },
-                "ReadMissingMembers": {
-                    "custom_action_param": {
-                        "expectedCount": "{ExpectedCount}"
-                    }
-                }
-            }
-        },
         "DiscardLocal": {
             "type": "switch",
             "label": "捨棄本機結果重新讀取",

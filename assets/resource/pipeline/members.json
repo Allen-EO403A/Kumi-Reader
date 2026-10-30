@@ -2,17 +2,11 @@
     "ReadMembers": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "ReadMembers",
-        "custom_action_param": {
-            "expectedCount": ""
-        }
+        "custom_action": "ReadMembers"
     },
     "ReadMissingMembers": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "ReadMissingMembers",
-        "custom_action_param": {
-            "expectedCount": ""
-        }
+        "custom_action": "ReadMissingMembers"
     }
 }
