@@ -30,7 +30,7 @@ import local_results as store
 from kumi_reader import log
 from kumi_reader.device import Device, MaaDevice
 from kumi_reader.session import project_root
-from prep_flow import TABS, PrepReader, PrepResult, build_upload, known_from, to_saved
+from prep_flow import TABS, PrepReader, PrepResult, build_upload, known_from, saved_index, to_saved
 
 
 def read_prep(device: Device, data_dir: Path, now: datetime | None = None) -> bool:
@@ -56,7 +56,7 @@ def read_prep(device: Device, data_dir: Path, now: datetime | None = None) -> bo
     save(result)
     if result.stop_reason and not result.stopped:
         log.warn(result.stop_reason)
-    counts = "、".join(f"{t.name} {len(t.entries)} 人" for t in result.tabs)
+    counts = "、".join(f"{t.label} {len(t.entries)} 人" for t in result.tabs)
     saved = store.load_prep(data_dir)
     prepared = build_upload(saved["tabs"], period)["uids"] if saved else []
     summary = f"讀到 {counts}；三個分頁都有成績的 {len(prepared)} 人"
@@ -81,17 +81,17 @@ def merge(tabs: list[dict], previous: dict | None) -> list[dict]:
     if previous is None:
         return tabs
     merged = []
-    old_tabs = {t["name"]: t for t in previous["tabs"]}
+    # 以分頁順序對應（分頁名稱每週不同，同一週兩次讀到的名稱也可能差一個字）
+    old_tabs = {saved_index(t): {**t, "index": saved_index(t)} for t in previous["tabs"]}
     for tab in tabs:
-        old = old_tabs.pop(tab["name"], None)
+        old = old_tabs.pop(tab["index"], None)
         entries = list(tab["entries"])
         if old is not None:
             seen = {e["uid"] for e in entries if e.get("uid")}
             entries += [e for e in old["entries"] if e.get("uid") and e["uid"] not in seen]
         merged.append({**tab, "entries": entries, "complete": tab["complete"] or bool(old and old["complete"])})
     merged += old_tabs.values()  # 這次還沒讀到的分頁
-    order = [name for name, _at, _px in TABS]
-    return sorted(merged, key=lambda t: order.index(t["name"]))
+    return sorted(merged, key=lambda t: t["index"])
 
 
 class ReadPrepAction(CustomAction):

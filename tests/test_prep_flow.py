@@ -159,3 +159,37 @@ def test_finds_rows_on_real_screenshots(name, expected):
         pytest.skip("沒有實機截圖（samples/ 不提交）")
     image = np.asarray(Image.open(path).convert("RGB"))[:, :, ::-1]
     assert P.find_row_tops(image) == expected
+
+
+def test_tab_names_change_every_week():
+    game = FakePrep(three_tabs(), labels=("跳跳樂", "打地鼠", ""))
+    result = P.PrepReader(game).run()
+    assert result.complete
+    assert [t.name for t in result.tabs] == ["跳跳樂", "打地鼠", None]
+    assert [t.label for t in result.tabs] == ["第 1 個分頁「跳跳樂」", "第 2 個分頁「打地鼠」", "第 3 個分頁"]
+    assert len(result.prepared_uids()) == 7
+
+
+def test_rereading_matches_tabs_by_position_not_name(tmp_path):
+    data = tmp_path / "data"
+    assert read_prep(FakePrep(three_tabs(), labels=("跳跳樂", "打地鼠", "切西瓜")), data, now=SAT)
+    # 第二次讀到的名稱差一個字，仍以順序合併
+    assert read_prep(FakePrep(three_tabs(), labels=("跳跳乐", "打地鼠", "切西瓜")), data, now=SAT)
+    saved = store.load_prep(data)
+    assert [t["index"] for t in saved["tabs"]] == [0, 1, 2]
+    assert [len(t["entries"]) for t in saved["tabs"]] == [10, 10, 10]
+
+
+def test_merges_result_saved_by_v050(tmp_path):
+    data = tmp_path / "data"
+    assert read_prep(FakePrep(three_tabs()), data, now=SAT)
+    old = store.load_prep(data)
+    legacy = [{k: v for k, v in t.items() if k != "index"} for t in old["tabs"]]  # v0.5.0 沒有 index
+    legacy[2]["entries"].append({"rank": 11, "name": "舊結果才有", "role": "豪傑", "uid": "300000000099"})
+    store.save_prep(data, legacy, SAT)
+    game = FakePrep(three_tabs())
+    assert read_prep(game, data, now=SAT)
+    assert game.avatar_clicks == 0
+    saved = store.load_prep(data)
+    assert [t["index"] for t in saved["tabs"]] == [0, 1, 2]
+    assert "300000000099" in {e["uid"] for e in saved["tabs"][2]["entries"]}

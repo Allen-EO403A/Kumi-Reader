@@ -16,7 +16,7 @@
 
 """讀取備戰副本（decisions.md 第 23 節「備戰讀取」）。
 
-備戰副本右側有三個分頁（消滅蝙蝠、收集金幣、切西瓜），每個分頁列出這週有打的族員（名次、暱稱、
+備戰副本右側有三個分頁（每週的玩法不同，例如消滅蝙蝠、收集金幣、切西瓜），每個分頁列出這週有打的族員（名次、暱稱、
 職位、本週最好成績），沒打的人不會出現。三個分頁都有成績的人算完成備戰。
 名單沒有 UID：點頭像開出與家族成員相同的個人視窗讀 UID（members_flow 共用）。
 暱稱＋職位已在前面讀過、而且只對到一個 UID 時直接沿用，不再點開（同一個分頁內不沿用）。
@@ -35,12 +35,15 @@ from kumi_reader.device import Device, Roi, StopRequested, region_changed
 from kumi_reader.text import parse_int, parse_name, parse_role
 from members_flow import PROFILE_CLOSE, MembersReader
 
-# 三個分頁：名稱、點擊位置、判斷是否選取的像素（選取時為淺色，約 RGB 215,203,227；沒選約 143,113,175）
-TABS: tuple[tuple[str, tuple[int, int], tuple[int, int]], ...] = (
-    ("消滅蝙蝠", (1096, 47), (1000, 47)),
-    ("收集金幣", (1427, 47), (1300, 47)),
-    ("切西瓜", (1757, 47), (1650, 47)),
+# 右側三個分頁：點擊位置、判斷是否選取的像素（選取時為淺色，約 RGB 215,203,227；沒選約 143,113,175）、
+# 分頁名稱的區域。每週的玩法（名稱）不同，只照位置讀，名稱只用在執行紀錄。
+TABS: tuple[tuple[tuple[int, int], tuple[int, int], Roi], ...] = (
+    ((1096, 47), (1000, 47), (960, 15, 270, 70)),
+    ((1427, 47), (1300, 47), (1290, 15, 270, 70)),
+    ((1757, 47), (1650, 47), (1620, 15, 270, 70)),
 )
+# v0.5.0 的本機結果以名稱記分頁（當時三個分頁固定是這三個）
+LEGACY_TAB_NAMES = ("消滅蝙蝠", "收集金幣", "切西瓜")
 HEADER_ROI: Roi = (1620, 100, 240, 52)  # 欄位標題「本週最好成績」
 
 LIST_TOP, LIST_BOTTOM = 150, 1009  # 表頭下緣的深色線～底部「每週日 07:00更新」
@@ -102,9 +105,14 @@ class PrepEntry:
 
 @dataclass
 class TabResult:
-    name: str
+    index: int  # 第幾個分頁（0 起）
+    name: str | None = None  # 畫面上讀到的分頁名稱，讀不出來時為 None
     entries: list[PrepEntry] = field(default_factory=list)
     complete: bool = False
+
+    @property
+    def label(self) -> str:
+        return f"第 {self.index + 1} 個分頁" + (f"「{self.name}」" if self.name else "")
 
     @property
     def uids(self) -> set[str]:
@@ -158,7 +166,7 @@ class PrepReader:
 
     # -- 畫面確認 --
     def _on_tab(self, image: np.ndarray, index: int) -> bool:
-        x, y = TABS[index][2]
+        x, y = TABS[index][1]
         return float(image[y, x].astype(float).mean()) > 190 and "成績" in self.d.ocr(image, HEADER_ROI)
 
     def _wait(self, check, seconds: float = 0.6, tries: int | None = None) -> np.ndarray | None:
@@ -196,20 +204,20 @@ class PrepReader:
     def _run(self, result: PrepResult) -> PrepResult:
         image = self.d.screencap()
         if "成績" not in self.d.ocr(image, HEADER_ROI):
-            result.stop_reason = "目前不在備戰副本的排行畫面。請打開備戰副本（右側有消滅蝙蝠、收集金幣、切西瓜分頁）後再執行。"
+            result.stop_reason = "目前不在備戰副本的排行畫面。請打開備戰副本（右側有三個分頁）後再執行。"
             return result
-        for index, (name, at, _pixel) in enumerate(TABS):
+        for index, (at, _pixel, label_roi) in enumerate(TABS):
             self.d.click(*at)
             image = self._wait(lambda img, i=index: self._on_tab(img, i))
             if image is None:
-                result.stop_reason = f"切不到「{name}」分頁，已停止，已讀部分存在本機。"
+                result.stop_reason = f"切不到第 {index + 1} 個分頁，已停止，已讀部分存在本機。"
                 return result
-            tab = TabResult(name=name)
+            tab = TabResult(index=index, name="".join(self.d.ocr(image, label_roi).split()) or None)
             result.tabs.append(tab)
-            log.info(f"讀取「{name}」…")
+            log.info(f"讀取{tab.label}…")
             if not self._read_tab(image, index, tab, result):
                 return result
-            log.info(f"「{name}」讀到 {len(tab.entries)} 人。")
+            log.info(f"{tab.label}讀到 {len(tab.entries)} 人。")
         return result
 
     def _page(self, image: np.ndarray) -> list[tuple[int, int | None, str, str]]:
@@ -254,9 +262,9 @@ class PrepReader:
                 base = self._base(page) if page else len(tab.entries) + 1
             if base is None or (base != 1 if at_top else base > len(tab.entries) + 1):
                 result.stop_reason = (
-                    f"「{tab.name}」最上面不是第 1 名，已停止。"
+                    f"{tab.label}最上面不是第 1 名，已停止。"
                     if at_top
-                    else f"「{tab.name}」讀到第 {len(tab.entries)} 名後找不到接續的名次，為避免漏讀已停止，已讀部分存在本機。"
+                    else f"{tab.label}讀到第 {len(tab.entries)} 名後找不到接續的名次，為避免漏讀已停止，已讀部分存在本機。"
                 )
                 return False
             for i, (top, _rank, name_text, role_text) in enumerate(page):
@@ -264,7 +272,7 @@ class PrepReader:
                 if rank <= len(tab.entries):
                     continue  # 滑動後重複出現的列
                 if not self._read_row(top, rank, name_text, role_text, tab, used_here, index):
-                    result.stop_reason = f"「{tab.name}」關閉個人視窗後沒有回到排行畫面，已停止，已讀部分存在本機。"
+                    result.stop_reason = f"{tab.label}關閉個人視窗後沒有回到排行畫面，已停止，已讀部分存在本機。"
                     return False
                 self.on_progress(result)
             at_top = False
@@ -273,7 +281,7 @@ class PrepReader:
             if not region_changed(before, image, LIST_REGION):
                 tab.complete = True  # 滑動後畫面不變：已到底
                 return True
-        result.stop_reason = f"「{tab.name}」讀取頁數超過上限，已停止，已讀部分存在本機。"
+        result.stop_reason = f"{tab.label}讀取頁數超過上限，已停止，已讀部分存在本機。"
         return False
 
     def _read_row(
@@ -296,7 +304,7 @@ class PrepReader:
         member = self.profile.read_profile_at(*row_avatar(top))
         uid = member["uid"] if member else None
         if uid is None:
-            log.warn(f"「{tab.name}」第 {rank} 名（{name or '讀不出暱稱'}）的 UID 讀不出來，先略過。")
+            log.warn(f"{tab.label}第 {rank} 名（{name or '讀不出暱稱'}）的 UID 讀不出來，先略過。")
         tab.entries.append(PrepEntry(rank, name, role, uid))
         if key and uid:
             self.known.setdefault(key, set()).add(uid)
@@ -324,9 +332,17 @@ def known_from(saved: dict | None) -> dict[tuple[str, str], set[str]]:
     return known
 
 
+def saved_index(tab: dict) -> int:
+    """本機結果中的分頁是第幾個；v0.5.0 的結果沒有 index，以當時固定的名稱換算。"""
+    if "index" in tab:
+        return tab["index"]
+    return LEGACY_TAB_NAMES.index(tab["name"])
+
+
 def to_saved(result: PrepResult) -> list[dict]:
     return [
         {
+            "index": t.index,
             "name": t.name,
             "complete": t.complete,
             "entries": [

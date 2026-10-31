@@ -43,7 +43,8 @@ class Player:
 class FakePrep:
     tabs: list[list[Player]]  # 每個分頁依名次排列的玩家
     on_page: bool = True
-    tab: int = 1  # 打開時停在「收集金幣」
+    tab: int = 1  # 打開時停在第 2 個分頁
+    labels: tuple[str, ...] = ("消滅蝙蝠", "收集金幣", "切西瓜")  # 分頁名稱（每週不同）
     offset: int = 0  # 目前畫面第一列是第幾位（0 起）
     mode: str = "list"  # list / dress / info
     current: Player | None = None
@@ -63,7 +64,7 @@ class FakePrep:
                 image[top - 3 : top, 936:] = DARK
             # 每一頁的內容不同（判斷滑動後畫面是否改變），避開找分隔線的空白欄
             image[160:995, 1200:1450] = (40 + self.tab * 50 + self.offset * 37) % 256
-            for i, (_name, _at, (x, y)) in enumerate(P.TABS):
+            for i, (_at, (x, y), _label) in enumerate(P.TABS):
                 on = i == self.tab and self.mode == "list"
                 image[y - 5 : y + 5, x - 5 : x + 5] = TAB_ON if on else TAB_OFF
         if self.mode == "info" and self.current and self.current.readable:
@@ -79,6 +80,9 @@ class FakePrep:
         if mode == "list":
             if roi == P.HEADER_ROI:
                 return "本週最好成績"
+            for (_at, _px, label_roi), label in zip(P.TABS, self.labels):
+                if roi == label_roi:
+                    return label
             players = self.tabs[tab][offset : offset + len(TOPS)]
             for i, (top, player) in enumerate(zip(TOPS, players)):
                 rank = offset + i + 1
@@ -99,7 +103,7 @@ class FakePrep:
 
     def click(self, x: int, y: int) -> None:
         if self.mode == "list":
-            for i, (_name, at, _px) in enumerate(P.TABS):
+            for i, (at, _px, _label) in enumerate(P.TABS):
                 if (x, y) == at:
                     self.tab = i
                     return

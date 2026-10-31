@@ -99,8 +99,9 @@ def main(mode: str, patterns: list[str]) -> None:
         image = load_bgr(path)
         print(f"== {Path(path).name}")
         if mode == "prep":
-            tabs = [name for name, _at, (x, y) in P.TABS if float(image[y, x].mean()) > 190]
-            print(f"  表頭「{ocr(image, P.HEADER_ROI)}」選取的分頁：{tabs}")
+            labels = [ocr(image, label_roi) for _at, _px, label_roi in P.TABS]
+            selected = [i + 1 for i, (_at, (x, y), _roi) in enumerate(P.TABS) if float(image[y, x].mean()) > 190]
+            print(f"  表頭「{ocr(image, P.HEADER_ROI)}」分頁名稱：{labels} 選取第 {selected} 個")
             for top in P.find_row_tops(image):
                 rank = ocr(image, P.row_rank_roi(top))
                 name = ocr(image, P.row_name_roi(top))
