@@ -198,7 +198,7 @@ class MembersReader:
                 if key in done_rows:
                     continue  # 滑動後重複出現的列
                 role = parse_role(self.d.ocr(image, row_role_roi(top)))
-                member = self._read_profile(top)
+                member = self.read_profile_at(*row_avatar(top))
                 if member is None:
                     result.failed_rows += 1  # 不記為已處理：補讀時會再試這一列
                 else:
@@ -287,12 +287,13 @@ class MembersReader:
             keys.append((top, (self.d.ocr(image, row_name_roi(top)), contribution)))
         return keys
 
-    def _read_profile(self, top: int) -> dict | None:
-        """點頭像 → 個人資訊 → 讀暱稱與 ID → 關閉。讀不出 UID 時回傳 None（這一列記為失敗）。
+    def read_profile_at(self, x: int, y: int) -> dict | None:
+        """點 (x, y) 的頭像 → 個人資訊 → 讀暱稱與 ID → 關閉。讀不出 UID 時回傳 None（這一列記為失敗）。
+        備戰副本的名單點頭像也是同一個個人視窗（prep_flow.py 共用）。
 
         UID 用數字字卡讀（uid_digits），連續兩張截圖讀到相同的 UID 才採用，避免截到畫面切換中途
         的圖；讀到和上一位相同的 UID 時，當作視窗還沒換成這個人，繼續等。"""
-        self.d.click(*row_avatar(top))
+        self.d.click(x, y)
         if self._wait(self._profile_open, seconds=0.7) is None:
             return None  # 沒開成個人視窗：不點任何其他地方，回列表繼續
         self.d.click(*PROFILE_TAB)

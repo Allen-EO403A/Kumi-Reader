@@ -28,6 +28,8 @@ from pathlib import Path
 MEMBERS_FILE = "members-progress.json"
 # 深淵排行：讀取時間、所屬深淵週期、上傳內容（不含 batchId）
 ABYSS_FILE = "abyss-result.json"
+# 備戰：讀取時間、所屬深淵週期、三個分頁讀到的名單
+PREP_FILE = "prep-result.json"
 
 TAIPEI = timezone(timedelta(hours=8))
 
@@ -72,6 +74,29 @@ def save_abyss(data_dir: Path, body: dict, read_at: datetime) -> None:
 
 def clear_abyss(data_dir: Path) -> None:
     (data_dir / ABYSS_FILE).unlink(missing_ok=True)
+
+
+def load_prep(data_dir: Path) -> dict | None:
+    path = data_dir / PREP_FILE
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def save_prep(data_dir: Path, tabs: list[dict], read_at: datetime) -> None:
+    _write(
+        data_dir / PREP_FILE,
+        {"readAt": read_at.isoformat(), "periodStart": prep_period_start(read_at), "tabs": tabs},
+    )
+
+
+def clear_prep(data_dir: Path) -> None:
+    (data_dir / PREP_FILE).unlink(missing_ok=True)
+
+
+def prep_period_start(at: datetime) -> str:
+    """備戰算哪一場深淵：備戰榜每週日 07:00（台灣時間）更新，那一週算該週週五的深淵週期（與後端相同）。"""
+    local = at.astimezone(TAIPEI) - timedelta(hours=7)
+    sunday = local.date() - timedelta(days=(local.weekday() + 1) % 7)
+    return (sunday + timedelta(days=5)).isoformat()
 
 
 def abyss_period_start(at: datetime) -> str:

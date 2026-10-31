@@ -19,6 +19,7 @@
 用法：
   python tools/check_samples.py list samples/member-list.png      # 成員列表：每一列的暱稱、職位、貢獻度
   python tools/check_samples.py profile samples/profile-*.png     # 個人資訊頁：暱稱與 UID
+  python tools/check_samples.py prep samples/prep-*.png           # 備戰副本：分頁、每一列的名次、暱稱、職位、成績
 需要先執行 tools/download_ocr_model.py。
 """
 from __future__ import annotations
@@ -40,6 +41,7 @@ from maa.tasker import Tasker  # noqa: E402
 from maa.toolkit import Toolkit  # noqa: E402
 
 import members_flow as F  # noqa: E402
+import prep_flow as P  # noqa: E402
 from kumi_reader.text import parse_member_count, parse_name, parse_role, parse_uid  # noqa: E402
 from kumi_reader.uid_digits import read_uid  # noqa: E402
 
@@ -96,7 +98,16 @@ def main(mode: str, patterns: list[str]) -> None:
     for path in [p for pattern in patterns for p in sorted(glob.glob(pattern))]:
         image = load_bgr(path)
         print(f"== {Path(path).name}")
-        if mode == "list":
+        if mode == "prep":
+            tabs = [name for name, _at, (x, y) in P.TABS if float(image[y, x].mean()) > 190]
+            print(f"  表頭「{ocr(image, P.HEADER_ROI)}」選取的分頁：{tabs}")
+            for top in P.find_row_tops(image):
+                rank = ocr(image, P.row_rank_roi(top))
+                name = ocr(image, P.row_name_roi(top))
+                role = ocr(image, P.row_role_roi(top))
+                score = ocr(image, P.row_score_roi(top))
+                print(f"  列 y={top}：名次「{rank}」暱稱「{name}」→{parse_name(name)} 職位「{role}」→{parse_role(role)} 成績「{score}」")
+        elif mode == "list":
             print("  人數：", parse_member_count(ocr(image, F.MEMBER_COUNT_ROI)))
             for top in F.find_row_tops(image):
                 name = ocr(image, F.row_name_roi(top))

@@ -111,3 +111,6 @@ class KumiApi:
 
     def current_abyss_batch(self) -> dict[str, Any]:
         return self._request("GET", "/api/reader/abyss-batches/current")
+
+    def upload_prep_batch(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", "/api/reader/prep-batches", body)

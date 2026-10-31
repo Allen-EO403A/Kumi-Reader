@@ -1,0 +1,7 @@
+{
+    "ReadPrep": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "ReadPrep"
+    }
+}
