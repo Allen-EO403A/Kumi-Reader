@@ -82,6 +82,21 @@ def test_reads_every_member_across_pages_without_duplicates():
     assert not set(game.clicks) & set(FORBIDDEN)
 
 
+def test_waits_before_profile_tab_and_reclicks_when_lagging():
+    rows = make_rows(6)
+    # 遊戲卡頓：每次打開個人視窗後，第一下「個人資訊」都被吃掉
+    game = FakeGame([Page(TOPS, rows)], expected=6, tab_clicks_lost=1)
+    result = F.MembersReader(game).run()
+    assert result.complete
+    assert result.failed_rows == 0
+    assert sorted(result.members) == sorted(r.uid for r in rows)
+    # 每人點 4 下：頭像、個人資訊、再點一次個人資訊、關閉
+    assert game.clicks.count(F.PROFILE_TAB) == 6 * 2
+    assert len(game.clicks) == 6 * 4
+    # 點「個人資訊」之前先等 PROFILE_TAB_DELAY 秒
+    assert game.sleeps.count(F.PROFILE_TAB_DELAY) >= 6
+
+
 def test_stops_instead_of_skipping_when_pages_do_not_overlap():
     rows = make_rows(12)
     # 第二頁與第一頁沒有重疊（滑過頭），往回拖也回不去

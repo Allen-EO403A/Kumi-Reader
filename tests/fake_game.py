@@ -59,6 +59,9 @@ class FakeGame:
     drags: list[tuple[int, int]] = field(default_factory=list)
     snapshots: dict[int, tuple] = field(default_factory=dict)
     info_shots: int = 0  # 目前這個個人資訊頁已經截了幾張
+    tab_clicks_lost: int = 0  # 模擬遊戲卡頓：每次打開個人視窗後，前幾下「個人資訊」會被吃掉
+    lost_left: int = 0
+    sleeps: list[float] = field(default_factory=list)
 
     def screencap(self) -> np.ndarray:
         image = np.zeros((1080, 1920, 3), dtype=np.uint8)
@@ -108,8 +111,12 @@ class FakeGame:
             for top, row in zip(page.tops, page.rows):
                 if (x, y) == F.row_avatar(top):
                     self.mode, self.current = "dress", row
+                    self.lost_left = self.tab_clicks_lost
         elif (x, y) == F.PROFILE_TAB:
-            self.mode, self.info_shots = "info", 0
+            if self.lost_left > 0:
+                self.lost_left -= 1
+            elif self.mode != "info":
+                self.mode, self.info_shots = "info", 0
         elif (x, y) == F.PROFILE_CLOSE:
             self.mode, self.current = "list", None
 
@@ -124,7 +131,7 @@ class FakeGame:
             self.page = max(self.page - 1, 0)
 
     def sleep(self, seconds: float) -> None:
-        pass
+        self.sleeps.append(seconds)
 
 
 def draw_uid(image: np.ndarray, uid: str) -> None:

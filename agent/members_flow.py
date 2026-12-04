@@ -65,6 +65,10 @@ PROFILE_TAB_ROI: Roi = (215, 105, 170, 55)
 PROFILE_CLOSE = (1748, 133)  # 右上角 X
 PROFILE_NAME_ROI: Roi = (1145, 222, 312, 66)
 PROFILE_ID_ROI: Roi = (1145, 296, 330, 46)
+# 個人視窗打開後等一下才點「個人資訊」：遊戲卡頓時，視窗剛出現就點會被吃掉（2026-12-04 實機）
+PROFILE_TAB_DELAY = 0.8
+# 連續幾張截圖都讀不到 UID，就當作分頁沒點到，再點一次
+PROFILE_TAB_RETRY_AFTER = 2
 
 # ---- 滑動 ----
 # 拖曳後停住再放開（沒有慣性）：拖 450 px 約移動 400 px ≈ 3.5 列，畫面 6 列，前後一定有重疊
@@ -292,24 +296,32 @@ class MembersReader:
         備戰副本的名單點頭像也是同一個個人視窗（prep_flow.py 共用）。
 
         UID 用數字字卡讀（uid_digits），連續兩張截圖讀到相同的 UID 才採用，避免截到畫面切換中途
-        的圖；讀到和上一位相同的 UID 時，當作視窗還沒換成這個人，繼續等。"""
+        的圖；讀到和上一位相同的 UID 時，當作視窗還沒換成這個人，繼續等。
+        視窗打開後先等 PROFILE_TAB_DELAY 秒再點「個人資訊」；連續幾張都讀不到 UID 時，
+        視窗還開著就再點一次分頁（遊戲卡頓時第一下可能被吃掉）。"""
         self.d.click(x, y)
         if self._wait(self._profile_open, seconds=0.7) is None:
             return None  # 沒開成個人視窗：不點任何其他地方，回列表繼續
+        self.d.sleep(PROFILE_TAB_DELAY)
         self.d.click(*PROFILE_TAB)
         member = None
         previous = None
-        for _ in range(self.retries + 2):
+        misses = 0
+        for _ in range(self.retries + 4):
             self.d.sleep(0.6)
             image = self.d.screencap()
-            uid = read_uid(image)
-            if uid is not None and uid == self.last_uid:
-                uid = None
+            raw_uid = read_uid(image)
+            uid = None if raw_uid == self.last_uid else raw_uid
             if uid is not None and uid == previous:
                 member = {"uid": uid, "name": parse_name(self.d.ocr(image, PROFILE_NAME_ROI))}
                 self.last_uid = uid
                 break
             previous = uid
+            misses = misses + 1 if raw_uid is None else 0
+            if misses >= PROFILE_TAB_RETRY_AFTER and self._profile_open(image):
+                # 分頁可能沒點到：視窗還開著時，這個位置就是「個人資訊」分頁，再點一次是安全的
+                self.d.click(*PROFILE_TAB)
+                misses = 0
         if member is None:
             log.warn("這一列的 UID 沒有連續兩次讀到相同的結果，先略過，之後補讀時會再試。")
         self.d.click(*PROFILE_CLOSE)
